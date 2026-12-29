@@ -1,1 +1,8 @@
 .env
+.git
+node_modules
+logs
+npm-debug.log
+.humanlayer
+k8s
+memory
