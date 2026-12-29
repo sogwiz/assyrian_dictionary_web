@@ -1,0 +1,7 @@
+# Local development Caddyfile.
+# Serves HTTPS on https://localhost using Caddy's internal self-signed CA
+# and redirects http://localhost -> https://localhost, matching production.
+localhost, 127.0.0.1, assyrian.local {
+	tls internal
+	reverse_proxy web:3001
+}

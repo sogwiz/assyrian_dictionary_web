@@ -276,7 +276,7 @@ class LinkCellFormatter extends React.Component {
 
     render() {
         const term = this.props.value;
-        const urlTerm = "http://sargonsays.com/searchkey/" + term;
+        const urlTerm = "https://sargonsays.com/searchkey/" + term;
         return (
             <div>
                 <a href={urlTerm}>{term}</a>
@@ -438,7 +438,7 @@ class Phrases extends React.Component {
                                 
                                 <ActionButtons>
                                     <CopyToClipboard 
-                                        text={entry['english'] + " \n Assyrian phonetic: " + entry['phonetic'] + " \n http://sargonsays.com/phrases"}
+                                        text={entry['english'] + " \n Assyrian phonetic: " + entry['phonetic'] + " \n https://sargonsays.com/phrases"}
                                         onCopy={() => toast("Copied phrase details for " + entry['english'])}
                                     >
                                         <OverlayTrigger placement="bottom" overlay={tooltipCopy}>

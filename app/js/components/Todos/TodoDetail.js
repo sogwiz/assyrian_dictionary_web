@@ -92,7 +92,7 @@ class TodoDetail extends React.Component {
                   <h2>Oops! Something went wrong</h2>
                   <p>We couldn't find the definition you're looking for.</p>
                   <a 
-                    href={"http://assyrianlanguages.org/sureth/dosearch.php?searchkey=" + this.props.params.searchkeynum + "&language=id"} 
+                    href={"https://assyrianlanguages.org/sureth/dosearch.php?searchkey=" + this.props.params.searchkeynum + "&language=id"} 
                     target="_blank"
                     rel="noopener noreferrer"
                     className="external-link-button"
@@ -129,10 +129,10 @@ class TodoDetail extends React.Component {
       let audioEastUrl = audioEast;
       let audioWestUrl = audioWest;
       if (audioEast && !audioEast.includes('http')) {
-        audioEastUrl = 'http://assyrianlanguages.org/sureth/' + audioEast;
+        audioEastUrl = 'https://assyrianlanguages.org/sureth/' + audioEast;
       }
       if (audioWest && !audioWest.includes('http')) {
-        audioWestUrl = 'http://assyrianlanguages.org/sureth/' + audioWest;
+        audioWestUrl = 'https://assyrianlanguages.org/sureth/' + audioWest;
       }
 
       return (
@@ -267,7 +267,7 @@ class TodoDetail extends React.Component {
                 {/* External Link */}
                 <div className="definition-detail-external-link">
                   <a 
-                    href={"http://assyrianlanguages.org/sureth/dosearch.php?searchkey=" + this.props.params.searchkeynum + "&language=id"} 
+                    href={"https://assyrianlanguages.org/sureth/dosearch.php?searchkey=" + this.props.params.searchkeynum + "&language=id"} 
                     target="_blank"
                     rel="noopener noreferrer"
                     className="external-link-button"

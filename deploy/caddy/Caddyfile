@@ -1,0 +1,7 @@
+www.sargonsays.com {
+	redir https://sargonsays.com{uri} permanent
+}
+
+sargonsays.com {
+	reverse_proxy web:3001
+}

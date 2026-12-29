@@ -4,7 +4,7 @@ const AudioHelper = (originalString) => {
     var audioFile = originalString;
     if(audioFile){
         if(!audioFile.includes('http')){
-            audioFile = 'http://assyrianlanguages.org/sureth/' +  todo.dictionary_definition_obj.audio;
+            audioFile = 'https://assyrianlanguages.org/sureth/' +  todo.dictionary_definition_obj.audio;
           }
           return (
               <span><ReactAudioPlayer src={audioFile} controls/></span>
@@ -19,7 +19,7 @@ const AudioHelperString = (originalString, region, searchkeynum) => {
     var audioFile = originalString;
     if(audioFile){
         if(!audioFile.includes('http')){
-            audioFile = 'http://assyrianlanguages.org/sureth/' +  originalString;
+            audioFile = 'https://assyrianlanguages.org/sureth/' +  originalString;
           }
           return audioFile;
     }else {

@@ -50,7 +50,7 @@ class Librarian extends ParseComponent {
             return (
                 <div>
                     Must put a search term in the url field.
-                    Example: <a href="http://sargonsays.com/admin/food">http://sargonsays.com/admin/food</a>
+                    Example: <a href="https://sargonsays.com/admin/food">https://sargonsays.com/admin/food</a>
                 </div>
             )
         }

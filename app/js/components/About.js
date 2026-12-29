@@ -157,9 +157,9 @@ class About extends React.Component {
         <h1 className='title'>Where does the data come from?</h1> 
         Great question! It comes from 3 main sources
         <ol>
-          <li><a href="http://assyrianlanguages.org" target='_blank'>assyrianlanguages.org</a></li>
+          <li><a href="https://assyrianlanguages.org" target='_blank'>assyrianlanguages.org</a></li>
           <li><a href="http://sfarmele.de" target='_blank'>sfarmele.de</a></li>
-          <li><a href="http://assyrianapp.com/michael-younan/" target='_blank'>Michael Alexan Younan</a></li>
+          <li><a href="https://assyrianapp.com/michael-younan/" target='_blank'>Michael Alexan Younan</a></li>
         </ol>
 
         <h1 className='title'>How come the word or phrase I want doesn't show up?</h1>
@@ -181,7 +181,7 @@ class About extends React.Component {
       </Row>
       <Row className="show-grid">
       <Col xs={12} md={8}></Col>
-      <Col xs={6} md={4}>Powered by <a href="http://www.assyrianapp.com" target="_blank">assyrianapp.com</a> &middot; Made by <a href="https://pushbeta.com" target="_blank">Push Beta LLC</a></Col>
+      <Col xs={6} md={4}>Powered by <a href="https://assyrianapp.com" target="_blank">assyrianapp.com</a> &middot; Made by <a href="https://pushbeta.com" target="_blank">Push Beta LLC</a></Col>
       </Row>
         
         </Container>

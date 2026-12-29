@@ -60,13 +60,17 @@ services:
       - proxy-tier
     command: bash -c "npm install --legacy-peer-deps && npx tsc && npm run start"
 
-  nginx:
-    image: nginx:alpine
+  caddy:
+    image: caddy:2-alpine
     restart: "no"
     ports:
       - "80:80"
+      - "443:443"
+      - "443:443/udp"
     volumes:
-      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+      - caddy_dev_data:/data
+      - caddy_dev_config:/config
     depends_on:
       - web
     networks:
@@ -81,6 +85,9 @@ services:
   #   ports:
   #     - 80:80
 
+volumes:
+  caddy_dev_data:
+  caddy_dev_config:
 
 networks:
   proxy-tier:

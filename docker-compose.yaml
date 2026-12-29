@@ -39,17 +39,25 @@ services:
 #    ports:
 #      - 80:80
 
-  nginx:
-    image: nginx:alpine
-    restart: "no"
+  caddy:
+    image: caddy:2-alpine
+    restart: always
     ports:
       - "80:80"
+      - "443:443"
+      - "443:443/udp"
     volumes:
-      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
       - web
     networks:
       - proxy-tier
+
+volumes:
+  caddy_data:
+  caddy_config:
 
 networks:
   proxy-tier:

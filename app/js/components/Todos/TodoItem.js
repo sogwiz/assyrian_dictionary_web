@@ -389,7 +389,7 @@ class EastDefinitionRow extends React.Component {
     if (dictionary_definition_obj.audio) {
       var audioFile = dictionary_definition_obj.audio;
       if (!audioFile.includes('http')) {
-        audioFile = 'http://assyrianlanguages.org/sureth/' + dictionary_definition_obj.audio;
+        audioFile = 'https://assyrianlanguages.org/sureth/' + dictionary_definition_obj.audio;
       }
 
       return (
