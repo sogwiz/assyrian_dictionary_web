@@ -5,7 +5,7 @@ import Collapse, { Panel } from 'rc-collapse';
 import 'rc-collapse/assets/index.css';
 import Helmet from "react-helmet";
 import GoogleAd from './GoogleAd.js';
-import ReactGA from 'react-ga';
+import { trackEvent } from '../../utils/analytics';
 import RelatedSearches from './RelatedSearches.js'
 import CollapseResults from './CollapseResults.js';
 
@@ -53,7 +53,7 @@ class DefinitionsList extends React.Component {
     this.setState({
       accordion: !this.state.accordion,
     });
-    ReactGA.event({
+    trackEvent({
       category: 'User',
       action: 'toggleRelatedWords',
       label: 'toggleRelated'
@@ -72,16 +72,12 @@ const btn = accordion ? 'accordion' : 'collapse';
     const activeKey = this.state.activeKey;
 
     var gAd = (
-      <div>
-        <br/>
-        <br/>
-        <div>
-    <GoogleAd 
-          client="ca-pub-4439019971526085" 
-          slot="9718385117" 
-          format="auto" 
-        /></div>
-        </div>
+      <GoogleAd
+        client="ca-pub-4439019971526085"
+        slot="9718385117"
+        format="auto"
+        wrapperDivStyle={{ marginTop: '32px' }}
+      />
     );
 
     if(this.props.todos.length==0){
@@ -114,13 +110,25 @@ const btn = accordion ? 'accordion' : 'collapse';
   </Collapse>
 );*/
 
-var titleText = "Online English Assyrian Dictionary : " + this.props.todos[0].word;
+    const firstTodo = this.props.todos[0] || {};
+    const firstDef = firstTodo.definition || {};
+    const displayTerm = (firstTodo.word || this.props.searchTerm || '').trim();
+    const eastText = (firstDef.east || '').trim();
+    const phoneticText = (firstDef.phonetic || '').trim();
+    const assyrianText = eastText + (phoneticText ? ' (' + phoneticText + ')' : '');
+    const titleText = displayTerm
+      ? 'Assyrian word for ' + displayTerm + (assyrianText ? ': ' + assyrianText : '') + ' | SargonSays'
+      : 'English Assyrian Dictionary | SargonSays';
+    const descText = displayTerm
+      ? 'Assyrian word for ' + displayTerm + (assyrianText ? ': ' + assyrianText : '') + ' in the sargonsays.com English Assyrian Dictionary. Audio, script, and phonetic translations in Eastern and Western dialects.'
+      : 'Online English Assyrian Dictionary. Search for any word in English and get Assyrian Sureth audio, script, and phonetic translations in both dialects.';
     return (
       <ol itemscope itemtype="http://schema.org/BreadcrumbList">
       <div className='definitions-list'>
         <Helmet title={titleText}>
-          <meta name="description" content={titleText} />
-          <meta property="og:description" content={titleText} />
+          <meta name="description" content={descText} />
+          <meta property="og:title" content={titleText} />
+          <meta property="og:description" content={descText} />
         </Helmet>
       	{items[0]}
          <CollapseResults accordion={this.state.accordion} onChange={this.toggle} headerText={headerText} items={items} />

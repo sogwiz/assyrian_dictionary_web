@@ -4,11 +4,12 @@ import ReactDOM from 'react-dom'
 //import { render } from 'react-snapshot';
 import {Router, Route, IndexRoute, browserHistory} from 'react-router'
 
-const PARSE_APP_ID = process.env.REACT_PARSE_APP_ID
-const PARSE_JS_KEY = process.env.REACT_PARSE_JS_KEY
+const appConfig = (typeof window !== 'undefined' && window.__APP_CONFIG__) || {};
+const PARSE_APP_ID = appConfig.REACT_PARSE_APP_ID || process.env.REACT_PARSE_APP_ID;
+const PARSE_JS_KEY = appConfig.REACT_PARSE_JS_KEY || process.env.REACT_PARSE_JS_KEY;
 
-Parse.initialize(PARSE_APP_ID, PARSE_JS_KEY)
-Parse.serverURL = process.env.REACT_PARSE_SERVER;
+Parse.initialize(PARSE_APP_ID, PARSE_JS_KEY);
+Parse.serverURL = appConfig.REACT_PARSE_SERVER || process.env.REACT_PARSE_SERVER;
 
 /* Routes components */
 import App from './components/App'

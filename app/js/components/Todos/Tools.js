@@ -3,7 +3,7 @@ import { Col, Container, Row, Tab, Tabs} from 'react-bootstrap';
 import RootWords from './RootWords'
 import Thanks from '../Thanks'
 import DerivedWordsGraph from './widgets/DerivedWordsGraph';
-import ReactGA from 'react-ga';
+import { trackEvent } from '../../utils/analytics';
 import Features from './widgets/Features'
 
 class Tools extends React.Component {
@@ -37,7 +37,7 @@ class Tools extends React.Component {
       root: rootWord,
       derivedWords:null
     })
-    ReactGA.event({
+    trackEvent({
       category: 'User',
       action: 'rootTreeIcon',
       label: rootWord['searchkeynum'].toString()

@@ -1,4 +1,4 @@
-// src/middleware/rateLimit.js
+// middleware/rateLimit.js
 const rateLimit = require("express-rate-limit");
 
 const emailRateLimiter = rateLimit({
@@ -7,4 +7,10 @@ const emailRateLimiter = rateLimit({
     message: "Too many email requests from this IP, please try again after 15 minutes."
 });
 
-module.exports = { emailRateLimiter };
+const supporterRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 10, // limit brute-force attempts on supporter code verification
+    message: { valid: false, error: "Too many attempts. Please try again in 15 minutes." }
+});
+
+module.exports = { emailRateLimiter, supporterRateLimiter };

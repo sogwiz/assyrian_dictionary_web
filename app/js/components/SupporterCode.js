@@ -85,27 +85,36 @@ class SupporterCode extends React.Component {
         this.state = {
             code: '',
             status: null, // null | 'success' | 'error'
+            errorMessage: '',
+            submitting: false,
             unlocked: isSupporterUnlocked()
         };
     }
 
     handleSubmit = (e) => {
         e.preventDefault();
-        const success = unlockSupporter(this.state.code);
-        if (success) {
-            this.setState({ status: 'success', unlocked: true, code: '' });
-        } else {
-            this.setState({ status: 'error' });
-        }
+        if (this.state.submitting) return;
+        this.setState({ submitting: true, status: null, errorMessage: '' });
+        unlockSupporter(this.state.code).then((result) => {
+            if (result && result.valid) {
+                this.setState({ status: 'success', unlocked: true, code: '', submitting: false, errorMessage: '' });
+            } else {
+                this.setState({
+                    status: 'error',
+                    submitting: false,
+                    errorMessage: (result && result.error) || 'Code not recognized. Check your supporter email for the code.'
+                });
+            }
+        });
     }
 
     handleReset = () => {
         resetSupporter();
-        this.setState({ unlocked: false, status: null, code: '' });
+        this.setState({ unlocked: false, status: null, errorMessage: '' });
     }
 
     render() {
-        const { unlocked, status, code } = this.state;
+        const { unlocked, status, code, submitting, errorMessage } = this.state;
 
         if (unlocked) {
             return (
@@ -129,16 +138,16 @@ class SupporterCode extends React.Component {
                             value={code}
                             onChange={e => this.setState({ code: e.target.value, status: null })}
                         />
-                        <UnlockButton type="submit" disabled={!code.trim()}>
-                            Unlock
+                        <UnlockButton type="submit" disabled={submitting || !code.trim()}>
+                            {submitting ? 'Checking...' : 'Unlock'}
                         </UnlockButton>
                     </InputRow>
                 </form>
                 {status === 'success' && (
-                    <Message>Supporter mode activated! Ads and support prompts are now hidden. Thank you.</Message>
+                    <Message>Supporter mode activated! Support prompts are now hidden. Thank you.</Message>
                 )}
                 {status === 'error' && (
-                    <Message error>Code not recognized. Check your supporter email for the code.</Message>
+                    <Message error>{errorMessage}</Message>
                 )}
             </Wrapper>
         );

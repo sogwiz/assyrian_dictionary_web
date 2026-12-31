@@ -4,7 +4,6 @@ import ParseReact from 'parse-react'
 import { Link } from 'react-router'
 import ReactAudioPlayer from 'react-audio-player'
 //import Badge from 'react-uikit-badge';
-import Helmet from "react-helmet";
 import TodoDetail from './TodoDetail'
 import ReactModal from 'react-modal'
 import { Badge, Button, OverlayTrigger, Popover, Tooltip } from 'react-bootstrap';
@@ -13,7 +12,7 @@ import PhoneticWestHelper from '../util/PhoneticWestHelper.js'
 import PhoneticEastHelper from '../util/PhoneticEastHelper.js'
 import GoogleAd from './GoogleAd.js';
 import RelatedTerms from './RelatedTerms'
-import ReactGA from 'react-ga';
+import { trackEvent, trackModalView } from '../../utils/analytics';
 import DerivedWords from './widgets/DerivedWords'
 
 //search results items
@@ -34,7 +33,6 @@ class TodoItem extends React.Component {
     this.handleOpenModal = this.handleOpenModal.bind(this);
     this.handleCloseModal = this.handleCloseModal.bind(this);
     this.toggleExpanded = this.toggleExpanded.bind(this);
-    ReactGA.initialize('UA-6312595-17');
 
   }
 
@@ -140,7 +138,6 @@ class TodoItem extends React.Component {
             <p className='definition' >{dictionary_definition_obj.definition_arr.join("\n").replace(/^ : /, "")}</p>
             <span>{rows}</span>
 
-            {this.getSEORenderer(this.props.idxEntry, contentDesc)}
             { this.getBadgeRenderer(todo.boost) }
 
             <div className="definition"><span className="infoicon"><span className="tooltip">&#9432;<span className="tooltiptext">Sources :<br /> {source}</span></span></span></div>
@@ -312,18 +309,6 @@ class TodoItem extends React.Component {
     }
   }
 
-  getSEORenderer(resultIndex, contentDesc) {
-    if (resultIndex == 0) {
-      return (
-        <Helmet
-          meta={[
-            { "property": "description", "content": contentDesc },
-            { "property": "og:description", "content": contentDesc }
-          ]}
-        />)
-    }
-  }
-
   onDelete() {
     ParseReact.Mutation.Destroy(this.props.todo).dispatch()
   }
@@ -356,7 +341,7 @@ class TodoItem extends React.Component {
     
     // Track analytics
     if (newExpandedState) {
-      ReactGA.event({
+      trackEvent({
         category: 'User',
         action: 'expandDefinition',
         label: '/word/' + this.props.todo.word + '/searchkey/' + this.props.todo.searchkeynum
@@ -366,7 +351,7 @@ class TodoItem extends React.Component {
 
   handleOpenModal() {
     this.setState({ showModal: true });
-    ReactGA.modalview('/word/' + this.props.todo.word + '/searchkey/' + this.props.todo.searchkeynum);
+    trackModalView('/word/' + this.props.todo.word + '/searchkey/' + this.props.todo.searchkeynum);
   }
 
   handleCloseModal() {

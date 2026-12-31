@@ -2,7 +2,7 @@ import PropTypes from 'prop-types';
 import React from 'react'
 import { Graph } from "react-d3-graph";
 import { ToastContainer, toast } from 'react-toastify';
-import ReactGA from 'react-ga';
+import { trackEvent } from '../../../utils/analytics';
 import { Label, OverlayTrigger, Tooltip } from 'react-bootstrap'
 
 const myConfig = {
@@ -80,7 +80,7 @@ class DerivedWordsGraph extends React.Component {
 
     showToast(searchkeynum) {
 
-        ReactGA.event({
+        trackEvent({
             category: 'User',
             action: 'graphNodeClick',
             label: searchkeynum.toString()

@@ -1,19 +1,16 @@
 var path = require('path');
 var webpack = require('webpack');
-var HtmlWebpackPlugin = require('html-webpack-plugin')
 var ExtractTextPlugin = require("extract-text-webpack-plugin");
-var packager = require('./package.json');
-require('dotenv').config();
 
 module.exports = {
-  devtool: 'source-map',
+  devtool: false,
   entry: {
     bundle: './app/js/main'
   },
   output: {
     path: path.join(__dirname, 'dist'),
     filename: '[name].js',
-    publicPath: './'
+    publicPath: '/static/'
   },
   resolve: {
     alias: {
@@ -32,7 +29,7 @@ module.exports = {
       test: /\.css$/,
       loader: ExtractTextPlugin.extract("style-loader", "css-loader")
     }, {
-      test: /\.(png|jpg|jpeg|gif|svg|woff|woff2)$/,
+      test: /\.(png|jpg|jpeg|gif|svg|woff|woff2|ttf)$/,
       loader: 'file?name=images/[hash].[ext]'
     },
     {
@@ -43,11 +40,7 @@ module.exports = {
   plugins: [
     new webpack.DefinePlugin({
       'process.env': {
-        'NODE_ENV': JSON.stringify('production'),
-        'REACT_PARSE_APP_ID': JSON.stringify(process.env.REACT_PARSE_APP_ID),
-        'REACT_PARSE_JS_KEY': JSON.stringify(process.env.REACT_PARSE_JS_KEY),
-        'REACT_PARSE_SERVER': JSON.stringify(process.env.REACT_PARSE_SERVER),
-        'SUPPORTER_CODE': JSON.stringify(process.env.SUPPORTER_CODE)
+        'NODE_ENV': JSON.stringify('production')
       }
     }),
     new webpack.optimize.OccurenceOrderPlugin(),
@@ -55,10 +48,6 @@ module.exports = {
       compressor: {
         warnings: false
       }
-    }),
-    new HtmlWebpackPlugin({
-      template: 'app/htdocs/index.html',
-      description: packager.description
     }),
     new ExtractTextPlugin('[name].css')
   ]

@@ -15,7 +15,7 @@ services:
     image: sogwiz/sargonsays
     volumes:
         - ./logs/:/usr/src/app/logs
-    ports:
+    expose:
       - "3001"
     env_file:
       - .env

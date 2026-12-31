@@ -1,7 +1,7 @@
 import React from 'react'
 import { Container, Row, Col } from 'react-bootstrap'
 import Dropdown from 'react-dropdown'
-import ReactGA from 'react-ga'
+import { trackEvent } from '../utils/analytics'
 import styled from 'styled-components'
 import { isSupporterUnlocked, setupMemberful, CHECKOUT_URL } from '../utils/supporter';
 
@@ -465,7 +465,7 @@ class Alphabet extends React.Component {
       eastfont: option.value
     })
 
-    ReactGA.event({
+    trackEvent({
       category: 'User',
       action: 'fontselect',
       label: option.value
@@ -477,7 +477,7 @@ class Alphabet extends React.Component {
       selectedLetter: letter
     });
 
-    ReactGA.event({
+    trackEvent({
       category: 'User',
       action: 'alphabetLetterClick',
       label: letter.transliteration

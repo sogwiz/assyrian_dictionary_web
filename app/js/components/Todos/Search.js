@@ -15,7 +15,7 @@ import Badge from 'react-uikit-badge';
 import ReactTooltip from 'react-tooltip'
 import RelatedSearches from './RelatedSearches'
 import Dropdown from 'react-dropdown';
-import ReactGA from 'react-ga';
+import { trackEvent } from '../../utils/analytics';
 import { isSupporterUnlocked } from '../../utils/supporter';
 // import 'react-dropdown/style.css';
 //import Select from 'react-select';
@@ -328,7 +328,7 @@ class Search extends React.Component {
         eastfont:option.value
       })  
 
-      ReactGA.event({
+      trackEvent({
         category: 'User',
         action: 'fontselect',
         label: option.value

@@ -4,3 +4,4 @@ Disallow:
 
 
 Sitemap: https://sargonsays.com/sitemap.xml
+Sitemap: https://sargonsays.com/sitemap2.xml

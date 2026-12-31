@@ -111,7 +111,7 @@
   },
   "scripts": {
     "clean": "rimraf dist",
-    "build:webpack": "NODE_ENV=production webpack --config webpack.config.prod.js",
+    "build:webpack": "NODE_ENV=production webpack --bail --config webpack.config.prod.js",
     "build": "tsc && npm run clean && npm run build:webpack",
     "start": "node devServer.js",
     "lint": "eslint app",

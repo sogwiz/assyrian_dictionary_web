@@ -1,12 +1,14 @@
+require('dotenv').config();
+
+const crypto = require('crypto');
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const webpack = require('webpack');
 const bodyParser = require('body-parser');
-const webpackConfig = require('./webpack.config.dev');
 var MongoClient = require('mongodb').MongoClient
 const compression = require('compression')
 const mailgun = require('./config/mailgun');
-const { emailRateLimiter } = require('./middleware/rateLimit');
+const { emailRateLimiter, supporterRateLimiter } = require('./middleware/rateLimit');
 const logger = require('./middleware/logger'); 
 
 const os = require('os');
@@ -24,24 +26,94 @@ const redis = require('redis');
 //const redis = require('redis-mock');
 const redisClient = redis.createClient(process.env.REDIS_URL);
 const DURATION_SECONDS_REDIS_DEFAULT = 720000;
+const DURATION_SECONDS_SSR_MISS = 3600;
 
+const SITE_ORIGIN = 'https://sargonsays.com';
+const DEFAULT_TITLE = 'English Assyrian Dictionary | SargonSays';
+const DEFAULT_DESCRIPTION = 'Online English Assyrian Dictionary. Search for any word in English and get Assyrian Sureth audio, script, and phonetic translations in both dialects. How to say words in Assyrian.';
+
+const rawGaId = (process.env.GA_MEASUREMENT_ID || '').trim();
+const GA_MEASUREMENT_ID = /^G-[A-Z0-9]+$/i.test(rawGaId) ? rawGaId : '';
+
+function serializeForScript(obj) {
+  return JSON.stringify(obj)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function sanitizeMetaText(text, maxLen) {
+  if (!text) return '';
+  var cleaned = String(text)
+    .replace(/\[\/?[a-z]+(?:=[^\]]*)?\]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!maxLen || cleaned.length <= maxLen) return cleaned;
+  var slice = cleaned.slice(0, maxLen - 1);
+  var lastSpace = slice.lastIndexOf(' ');
+  if (lastSpace > Math.floor(maxLen * 0.6)) {
+    slice = slice.slice(0, lastSpace);
+  }
+  return slice.replace(/[,;:\-\s]+$/, '') + '…';
+}
+
+const CLIENT_CONFIG_JSON = serializeForScript({
+  REACT_PARSE_APP_ID: process.env.REACT_PARSE_APP_ID || '',
+  REACT_PARSE_JS_KEY: process.env.REACT_PARSE_JS_KEY || '',
+  REACT_PARSE_SERVER: process.env.REACT_PARSE_SERVER || ''
+});
 
 var app = express();
+app.disable('x-powered-by');
+// Trust the single Caddy reverse proxy hop so req.ip and rate limiting see the real client IP.
+app.set('trust proxy', 1);
 
 //compress all responses
 app.use(compression())
 //app.use(logger.morganInstance); // Morgan HTTP request logger integrated with Winston
 
-const compiler = webpack(webpackConfig);
-require('dotenv').config();
-
 var port = process.env.PORT || 3001;
 var host = process.env.BIND_IP || 'localhost';
 
-app.use(require('webpack-dev-middleware')(compiler, {
-  noInfo: true,
-  publicPath: webpackConfig.output.publicPath
-}));
+const isProd = process.env.NODE_ENV === 'production';
+const distDir = path.join(__dirname, 'dist');
+let assetVersion = '';
+
+if (isProd) {
+  const bundleJsPath = path.join(distDir, 'bundle.js');
+  const bundleCssPath = path.join(distDir, 'bundle.css');
+  if (!fs.existsSync(bundleJsPath) || !fs.existsSync(bundleCssPath)) {
+    const msg = 'Production assets missing in ' + distDir + ' (expected bundle.js and bundle.css). Run `npm run build` before starting with NODE_ENV=production.';
+    console.error(msg);
+    logger.error(msg);
+    process.exit(1);
+  }
+  assetVersion = String(Math.floor(fs.statSync(bundleJsPath).mtimeMs));
+  // Defense-in-depth: never serve source maps publicly in production.
+  app.use('/static', function(req, res, next) {
+    if (/\.map$/i.test(req.path)) {
+      return res.status(404).end();
+    }
+    next();
+  });
+  app.use('/static', express.static(distDir, { maxAge: '7d', index: false }));
+} else {
+  const webpack = require('webpack');
+  const webpackConfig = require('./webpack.config.dev');
+  const compiler = webpack(webpackConfig);
+  app.use(require('webpack-dev-middleware')(compiler, {
+    noInfo: true,
+    publicPath: webpackConfig.output.publicPath
+  }));
+}
+
+// Prevent missing /static/* assets from falling through to the SPA catch-all.
+app.use('/static', function(req, res) {
+  res.status(404).end();
+});
+
 app.use(bodyParser.json());
 
 var connectionString = process.env.DB_CONN_STRING;
@@ -54,60 +126,187 @@ var connectionString = process.env.DB_CONN_STRING;
 
 app.set('view engine', 'ejs');
 
+function renderPage(res, opts) {
+  const o = opts || {};
+  const status = o.status || 200;
+  const canonicalUrl = o.canonicalPath ? (SITE_ORIGIN + o.canonicalPath) : '';
+  res.set('Cache-Control', 'no-cache');
+  res.status(status).render('index', {
+    pageTitle: o.pageTitle || DEFAULT_TITLE,
+    pageDescription: o.pageDescription || DEFAULT_DESCRIPTION,
+    canonicalUrl: canonicalUrl,
+    robotsContent: o.robotsContent || '',
+    isProd: isProd,
+    assetVersion: assetVersion,
+    gaMeasurementId: isProd ? GA_MEASUREMENT_ID : '',
+    clientConfigJson: CLIENT_CONFIG_JSON
+  });
+}
 
-const options = {
+const textFileOptions = {
   root: __dirname + '/static/',
   headers: {
     'Content-Type': 'text/plain;charset=UTF-8',
   }
 };
 
+const xmlFileOptions = {
+  root: __dirname + '/static/',
+  headers: {
+    'Content-Type': 'application/xml;charset=UTF-8',
+  }
+};
+
 app.get('/robots.txt', (req, res) => (
-  res.status(200).sendFile('robots.txt', options)
+  res.status(200).sendFile('robots.txt', textFileOptions)
 ));
 
 app.get('/ads.txt', (req, res) => (
-  res.status(200).sendFile('ads.txt', options)
+  res.status(200).sendFile('ads.txt', textFileOptions)
+));
+
+app.get('/llms.txt', (req, res) => (
+  res.status(200).sendFile('llms.txt', textFileOptions)
 ));
 
 app.get('/sitemap.xml', (req, res) => (
-  res.status(200).sendFile('sitemap.xml', options)
+  res.status(200).sendFile('sitemap.xml', xmlFileOptions)
 ));
 
 app.get('/sitemap2.xml', (req, res) => (
-  res.status(200).sendFile('sitemap2.xml', options)
+  res.status(200).sendFile('sitemap2.xml', xmlFileOptions)
 ));
+
+app.get('/', function(req, res) {
+  renderPage(res, {
+    pageTitle: DEFAULT_TITLE,
+    pageDescription: DEFAULT_DESCRIPTION,
+    canonicalPath: '/'
+  });
+});
 
 //this is just for SEO server side rendering purposes
 //doesn't get called on client side search UNLESS the user views page source
-app.get('/word/:searchTerm', function(req, res) {
-  logger.info('server invoked');
-    
-    const db = app.locals.db;
-    //TODO: there's no reason why this shouldn't be made into just one query.
-    //right now, it is 2 queries
-    db.collection('DictionaryWordDefinitionList').find({"word":req.params.searchTerm}).limit(1).sort( { boost: -1 } ).toArray(function (err, result) {
-      if (err || !result || !result[0]) {
-        res.render('index', {title: "word for " + req.params.searchTerm});
-        //db.close();
-        return
+function handleWordRoute(req, res) {
+  const rawTerm = (req.params.searchTerm || '').trim();
+  if (!rawTerm || rawTerm.length > 150) {
+    renderPage(res, {
+      status: 404,
+      pageTitle: 'Word Not Found | SargonSays Dictionary',
+      pageDescription: DEFAULT_DESCRIPTION,
+      canonicalPath: null,
+      robotsContent: 'noindex, follow'
+    });
+    return;
+  }
+
+  const isAscii = /^[a-zA-Z0-9]/.test(rawTerm);
+  const normalizedTerm = isAscii ? rawTerm.toLowerCase() : rawTerm;
+  const displayTerm = sanitizeMetaText(normalizedTerm, 60);
+  const canonicalPath = '/word/' + encodeURIComponent(normalizedTerm);
+  const fallbackTitle = 'Assyrian word for ' + displayTerm + ' | SargonSays Dictionary';
+  const fallbackDesc = 'Assyrian word for ' + displayTerm + ' in the sargonsays.com English Assyrian Dictionary. Get Assyrian Sureth audio, script, and phonetic translations in both dialects.';
+
+  const db = app.locals.db;
+  if (!db) {
+    renderPage(res, { pageTitle: fallbackTitle, pageDescription: fallbackDesc, canonicalPath: canonicalPath });
+    return;
+  }
+
+  const redisKey = 'ssr/word/' + normalizedTerm;
+
+  function renderWordResult(payload) {
+    if (!payload.found) {
+      renderPage(res, {
+        status: 404,
+        pageTitle: fallbackTitle,
+        pageDescription: fallbackDesc,
+        canonicalPath: null,
+        robotsContent: 'noindex, follow'
+      });
+      return;
+    }
+    renderPage(res, {
+      pageTitle: payload.pageTitle,
+      pageDescription: payload.pageDescription,
+      canonicalPath: canonicalPath
+    });
+  }
+
+  function queryMongoAndCache() {
+    function finishLookup(err, def) {
+      if (err) {
+        logger.info('error fetching SSR word metadata: ' + err);
+        renderPage(res, { pageTitle: fallbackTitle, pageDescription: fallbackDesc, canonicalPath: canonicalPath });
+        return;
       }
-      
-      db.collection('DictionaryDefinition').find({"searchkeynum":result[0]['searchkeynum']}).limit(1).toArray(function(err, searchresult){
-        if (err || !searchresult || !searchresult[0]) {
-          res.render('index', {title: "word for " + req.params.searchTerm});
-          //db.close();
-          return
-        }
-        logger.info("search result")
-        var textToRender = searchresult[0]['east'] + " ( " + searchresult[0]['phonetic'] +" )"
-        res.render('index', {title: "word for " + req.params.searchTerm + "  : " + textToRender, word: req.params.searchTerm});
-        //db.close();
-        return
-      })
-    })
-  //res.render('index', {title: req.params.searchTerm});
-});
+      if (!def) {
+        const missPayload = { found: false };
+        redisClient.set(redisKey, JSON.stringify(missPayload), 'EX', DURATION_SECONDS_SSR_MISS);
+        renderWordResult(missPayload);
+        return;
+      }
+      var east = sanitizeMetaText(def.east, 50);
+      var phonetic = sanitizeMetaText(def.phonetic, 50);
+      var textToRender = [east, phonetic ? '(' + phonetic + ')' : ''].filter(Boolean).join(' ');
+      var hitPayload = {
+        found: true,
+        pageTitle: 'Assyrian word for ' + displayTerm + (textToRender ? ': ' + textToRender : '') + ' | SargonSays',
+        pageDescription: sanitizeMetaText(
+          'Assyrian word for ' + displayTerm + (textToRender ? ': ' + textToRender : '') + ' in the sargonsays.com English Assyrian Dictionary. Audio, script, and phonetic translations in Eastern and Western dialects.',
+          160
+        )
+      };
+      redisClient.set(redisKey, JSON.stringify(hitPayload), 'EX', DURATION_SECONDS_REDIS_DEFAULT);
+      renderWordResult(hitPayload);
+    }
+
+    if (isAscii) {
+      const wordQuery = (normalizedTerm === 'true' || normalizedTerm === 'false')
+        ? { $in: [normalizedTerm, normalizedTerm.toUpperCase()] }
+        : normalizedTerm;
+
+      db.collection('DictionaryWordDefinitionList').aggregate([
+        { $match: { word: wordQuery } },
+        { $sort: { boost: -1 } },
+        { $limit: 1 },
+        {
+          $lookup: {
+            from: 'DictionaryDefinition',
+            localField: 'dictionary_definition',
+            foreignField: '_id',
+            as: 'definition'
+          }
+        },
+        { $unwind: '$definition' }
+      ]).toArray(function(err, result) {
+        finishLookup(err, result && result[0] ? result[0].definition : null);
+      });
+    } else {
+      db.collection('DictionaryDefinition').find(
+        { '$text': { '$search': normalizedTerm } },
+        { score: { '$meta': 'textScore' } }
+      ).sort({ score: { '$meta': 'textScore' } }).limit(1).toArray(function(err, result) {
+        finishLookup(err, result && result[0] ? result[0] : null);
+      });
+    }
+  }
+
+  redisClient.get(redisKey, function(redisErr, cached) {
+    if (!redisErr && cached) {
+      try {
+        renderWordResult(JSON.parse(cached));
+        return;
+      } catch (e) {
+        // Fall through to MongoDB on malformed cache entry
+      }
+    }
+    queryMongoAndCache();
+  });
+}
+
+app.get('/word/:searchTerm', handleWordRoute);
+app.get('/word/:searchTerm/:indexEntry', handleWordRoute);
 
 app.get('/api/autosuggest/:searchTerm', function(req, res){
   res.setHeader('Content-Type', 'application/json');
@@ -132,23 +331,225 @@ app.get('/api/autosuggest/:searchTerm', function(req, res){
 })
 
 app.get('/proverbs', function(req, res) {
-  res.render('index', {title: "proverbs and quotes"});
+  renderPage(res, {
+    pageTitle: 'Assyrian Proverbs and Quotes | SargonSays Dictionary',
+    pageDescription: 'Explore traditional Assyrian proverbs, quotes, and idiomatic expressions with English translations and meanings.',
+    canonicalPath: '/proverbs'
+  });
 });
 
 app.get('/phrases', function(req, res) {
-  res.render('index', {title: "conversational phrases"});
+  renderPage(res, {
+    pageTitle: 'Assyrian Conversational Phrases | SargonSays Dictionary',
+    pageDescription: 'Common conversational Assyrian Sureth phrases with audio pronunciation, Syriac script, and Eastern and Western phonetics.',
+    canonicalPath: '/phrases'
+  });
 });
 
 app.get('/trends', function(req, res) {
-  res.render('index', {title: "what's trending"});
+  renderPage(res, {
+    pageTitle: 'Trending Assyrian Dictionary Searches | SargonSays',
+    pageDescription: 'See the most popular English to Assyrian dictionary searches, live statistics, and recent updates on sargonsays.com.',
+    canonicalPath: '/trends'
+  });
+});
+
+app.get('/searchkey/:searchkeynum', function(req, res) {
+  const rawKey = req.params.searchkeynum || '';
+  if (!/^\d{1,9}$/.test(rawKey)) {
+    renderPage(res, {
+      status: 404,
+      pageTitle: 'Definition Not Found | SargonSays Dictionary',
+      canonicalPath: null,
+      robotsContent: 'noindex, follow'
+    });
+    return;
+  }
+
+  const keyNum = parseInt(rawKey, 10);
+  const canonicalPath = '/searchkey/' + keyNum;
+  const fallbackTitle = 'Assyrian Definition #' + keyNum + ' | SargonSays Dictionary';
+  const db = app.locals.db;
+
+  if (!db) {
+    renderPage(res, { pageTitle: fallbackTitle, canonicalPath: canonicalPath });
+    return;
+  }
+
+  const redisKey = 'ssr/searchkey/' + keyNum;
+
+  function renderSearchKeyResult(payload) {
+    if (!payload.found) {
+      renderPage(res, {
+        status: 404,
+        pageTitle: 'Definition Not Found | SargonSays Dictionary',
+        canonicalPath: null,
+        robotsContent: 'noindex, follow'
+      });
+      return;
+    }
+    renderPage(res, {
+      pageTitle: payload.pageTitle,
+      pageDescription: payload.pageDescription,
+      canonicalPath: canonicalPath
+    });
+  }
+
+  function queryMongoAndCache() {
+    db.collection('DictionaryDefinition').find({ 'searchkeynum': keyNum }).limit(1).toArray(function(err, result) {
+      if (err) {
+        logger.info('error fetching SSR searchkey metadata: ' + err);
+        renderPage(res, { pageTitle: fallbackTitle, canonicalPath: canonicalPath });
+        return;
+      }
+      if (!result || !result[0]) {
+        const missPayload = { found: false };
+        redisClient.set(redisKey, JSON.stringify(missPayload), 'EX', DURATION_SECONDS_SSR_MISS);
+        renderSearchKeyResult(missPayload);
+        return;
+      }
+      const def = result[0];
+      const englishTitle = sanitizeMetaText(def.english_short || def.english, 60);
+      const englishDesc = sanitizeMetaText(def.english_short || def.english, 90);
+      const east = sanitizeMetaText(def.east, 50);
+      const phonetic = sanitizeMetaText(def.phonetic, 50);
+      const assyrianPart = [east, phonetic ? '(' + phonetic + ')' : ''].filter(Boolean).join(' ');
+      const titleSummary = [englishTitle, assyrianPart].filter(Boolean).join(' — ');
+      const descSummary = [englishDesc, assyrianPart].filter(Boolean).join(' — ');
+
+      const hitPayload = {
+        found: true,
+        pageTitle: (titleSummary ? 'Assyrian: ' + titleSummary : 'Assyrian Definition #' + keyNum) + ' | SargonSays',
+        pageDescription: sanitizeMetaText(
+          (descSummary ? descSummary + ' — ' : '') + 'Assyrian Sureth definition, script, phonetics, and audio on sargonsays.com.',
+          160
+        )
+      };
+      redisClient.set(redisKey, JSON.stringify(hitPayload), 'EX', DURATION_SECONDS_REDIS_DEFAULT);
+      renderSearchKeyResult(hitPayload);
+    });
+  }
+
+  redisClient.get(redisKey, function(redisErr, cached) {
+    if (!redisErr && cached) {
+      try {
+        renderSearchKeyResult(JSON.parse(cached));
+        return;
+      } catch (e) {
+        // Fall through to MongoDB on malformed cache entry
+      }
+    }
+    queryMongoAndCache();
+  });
 });
 
 app.get('/searchkey/*', function(req, res) {
-  res.render('index', {title: "definition"});
+  renderPage(res, {
+    status: 404,
+    pageTitle: 'Definition Not Found | SargonSays Dictionary',
+    canonicalPath: null,
+    robotsContent: 'noindex, follow'
+  });
 });
 
 app.get('/names', function(req, res) {
-  res.render('index', {title: "names and meanings"});
+  renderPage(res, {
+    pageTitle: 'Assyrian Names and Meanings | SargonSays Dictionary',
+    pageDescription: 'Browse Assyrian names and their meanings with Syriac script and pronunciation on sargonsays.com.',
+    canonicalPath: '/names'
+  });
+});
+
+app.get('/alphabet', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Assyrian Alphabet (Syriac Script & Pronunciation) | SargonSays',
+    pageDescription: 'Learn the Assyrian (Syriac) alphabet with letter forms, sounds, and pronunciation guides on sargonsays.com.',
+    canonicalPath: '/alphabet'
+  });
+});
+
+app.get('/about', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'About SargonSays English Assyrian Dictionary',
+    pageDescription: 'Learn about the SargonSays English to Assyrian Sureth dictionary, data sources, phonetic key, and open-source project.',
+    canonicalPath: '/about'
+  });
+});
+
+app.get('/tools', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Assyrian Language Tools & Root Words | SargonSays',
+    pageDescription: 'Explore Assyrian root words, derived word graphs, and language tools on sargonsays.com.',
+    canonicalPath: '/tools'
+  });
+});
+
+app.get('/roots', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Assyrian Root Words | SargonSays Dictionary',
+    pageDescription: 'Explore Assyrian triliteral root words and their derived vocabulary on sargonsays.com.',
+    canonicalPath: '/roots'
+  });
+});
+
+app.get('/support', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Support SargonSays | Keep Assyrian Alive',
+    pageDescription: 'Support the open-source SargonSays English to Assyrian dictionary and help preserve the Assyrian language.',
+    canonicalPath: '/support'
+  });
+});
+
+app.get('/suggest', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Suggest a Translation | SargonSays Dictionary',
+    pageDescription: 'Request a new English to Assyrian word or phrase translation to be added to sargonsays.com.',
+    canonicalPath: '/suggest'
+  });
+});
+
+app.get('/thanks', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Thank You | SargonSays Dictionary',
+    canonicalPath: null,
+    robotsContent: 'noindex, nofollow'
+  });
+});
+
+app.get('/login', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Login | SargonSays Dictionary',
+    canonicalPath: null,
+    robotsContent: 'noindex, nofollow'
+  });
+});
+
+app.get(['/admin', '/admin/*'], function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Admin | SargonSays Dictionary',
+    canonicalPath: null,
+    robotsContent: 'noindex, nofollow'
+  });
+});
+
+app.get('/updates', function(req, res) {
+  renderPage(res, {
+    pageTitle: 'Recent Dictionary Updates | SargonSays',
+    pageDescription: 'See the latest Assyrian words, phrases, and definitions added to sargonsays.com.',
+    canonicalPath: '/updates'
+  });
+});
+
+app.post('/api/supporter/verify', supporterRateLimiter, function(req, res) {
+  const expected = (process.env.SUPPORTER_CODE || '').trim();
+  const submitted = (req.body && typeof req.body.code === 'string') ? req.body.code.trim() : '';
+  if (!expected || !submitted) {
+    return res.status(200).json({ valid: false });
+  }
+  const expectedHash = crypto.createHash('sha256').update(expected).digest();
+  const submittedHash = crypto.createHash('sha256').update(submitted).digest();
+  const valid = crypto.timingSafeEqual(expectedHash, submittedHash);
+  return res.status(200).json({ valid: valid });
 });
 
 function removeDuplicatesBy(keyFn, array) {
@@ -169,11 +570,13 @@ app.get('/api/names', function(req, res) {
     } else {
       logger.info('reading names from db')
       app.locals.db.collection('DictionaryDefinition').find({'partofspeech': 'name'}, {'english_short': 1, 'east': 1, 'wordform': 1, 'definition_arr': 1, 'arabic': 1, 'searchkeynum': 1}).sort( {'english_short': 1 } ).toArray(function(err, result) {
-        if (err || !result || !result[0]) {
+        if (err) {
           logger.info("error fetching names" + err)
+          return res.status(500).json({ error: 'Failed to load names' });
+        } else if (!result || !result[0]) {
+          return res.status(200).json([]);
         } else {
-          //TODO: set this back to DURATION_SECONDS_REDIS_DEFAULT
-          redisClient.set(redisKey, JSON.stringify(result),'EX',5)
+          redisClient.set(redisKey, JSON.stringify(result),'EX',DURATION_SECONDS_REDIS_DEFAULT)
           res.send(result);
         }
       })
@@ -585,24 +988,36 @@ app.get('/api/word/related/:searchTerm', function(req, res) {
   // res.send(JSON.stringify({ a: 1 }, null, 3));
 })
 
+app.use('/api', function(req, res) {
+  res.status(404).json({ error: 'Not found' });
+});
+
 app.get('*', function(req, res) {
-  res.sendFile(path.join(__dirname, 'index.html'));
+  renderPage(res, {
+    status: 404,
+    pageTitle: 'Page Not Found | SargonSays Dictionary',
+    pageDescription: DEFAULT_DESCRIPTION,
+    canonicalPath: null,
+    robotsContent: 'noindex, follow'
+  });
 });
 
 //app.listen(port, host, function(err) {
   MongoClient.connect(connectionString, function (err, db) {
     if (err) {
       //res.send(JSON.stringify({ error: "couldn't connect to db" }, null, 3));
+      console.error("couldn't connect to mongo", err);
       logger.info("couldn't connect to mongo ")
       logger.info(err)
       return
     }else {
+      app.locals.db = db;
       app.listen(port, function(error) {
         if (error) {
+          console.error(error);
           logger.info(error);
           return;
         }
-        app.locals.db = db;
         logger.info('Listening at ' + host + ':' + port);
       });
     }

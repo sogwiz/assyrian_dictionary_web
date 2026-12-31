@@ -2,6 +2,10 @@ import PropTypes from 'prop-types';
 import React, { Component } from 'react';
 import { isSupporterUnlocked } from '../../utils/supporter';
 
+// Global kill switch for all in-app ad slots (also re-enable the AdSense script
+// tags in index.html and views/index.ejs if turning ads back on).
+const ADS_ENABLED = false;
+
 class GoogleAd extends Component {
   static propTypes = {
     client: PropTypes.string,
@@ -14,6 +18,7 @@ class GoogleAd extends Component {
   }
   // This code is ran when the component mounts
   componentDidMount() {
+    if (!ADS_ENABLED || isSupporterUnlocked()) return;
     (window.adsbygoogle = window.adsbygoogle || []).push({});
   }
   
@@ -22,7 +27,7 @@ class GoogleAd extends Component {
   // changed style from string to an object
 
   render() {
-    if (isSupporterUnlocked()) return null;
+    if (!ADS_ENABLED || isSupporterUnlocked()) return null;
     return (
       <div style={this.props.wrapperDivStyle} > 
         <ins className="adsbygoogle"  

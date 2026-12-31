@@ -1,7 +1,7 @@
 import React from 'react'
 import { browserHistory } from 'react-router';
 import { Button, ButtonGroup, ButtonToolbar, Carousel, Col, Container, Image, Jumbotron, Nav, NavItem, NavDropdown, PageHeader, Panel, Popover, Row, Tab, Table, Tabs, Tooltip, OverlayTrigger, Thumbnail, PanelGroup } from 'react-bootstrap'; 
-import ReactGA from 'react-ga';
+import { trackEvent } from '../utils/analytics';
 import FinanceTable from './FinanceTable.js';
 import Roadmap from './Roadmap.js';
 import SupporterCode from './SupporterCode.js';
@@ -24,7 +24,7 @@ class About extends React.Component {
   handleSelect(eventkey) {
     //alert(`selected ${key}`);
     this.setState({ key : eventkey });
-    ReactGA.event({
+    trackEvent({
       category: 'User',
       action: 'aboutTab',
       label: eventkey.toString()
@@ -45,7 +45,7 @@ class About extends React.Component {
   }
 
   handleButtonClick(buttonLabel){
-    ReactGA.event({
+    trackEvent({
       category: 'User',
       action: 'buttonClick',
       label: buttonLabel

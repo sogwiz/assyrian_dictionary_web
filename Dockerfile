@@ -17,7 +17,8 @@ RUN rm -f .env
 
 EXPOSE 3001
 
-RUN npm install -g typescript
 RUN npm run build
+
+ENV NODE_ENV=production
 
 CMD [ "npm", "run","start" ]
